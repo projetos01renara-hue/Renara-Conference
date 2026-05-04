@@ -1,0 +1,85 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "Represents a furniture project for conference and technical specification gathering.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Client name or project title." },
+        "address": { "type": "string", "description": "Installation address." },
+        "status": {
+          "type": "string",
+          "enum": ["Pendente", "Em Conferência", "Concluído", "Problema"],
+          "description": "Current conference status."
+        },
+        "measurements": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string", "enum": ["Pendente", "Confirmado"], "description": "Measurement confirmation status" },
+            "details": { "type": "string", "description": "General survey/measurement notes" }
+          },
+          "required": ["status"]
+        },
+        "hardware": {
+          "type": "object",
+          "properties": {
+            "brand": { "type": "string", "description": "Hardware brand specification" },
+            "model": { "type": "string", "description": "Hardware model or series" },
+            "confirmed": { "type": "boolean" }
+          }
+        },
+        "contract": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string", "enum": ["Pendente", "Assinado", "Revisar"] },
+            "details": { "type": "string" },
+            "confirmed": { "type": "boolean" }
+          }
+        },
+        "mdf": {
+          "type": "object",
+          "properties": {
+            "color": { "type": "string", "description": "MDF color/finish" },
+            "colorConfirmed": { "type": "boolean" },
+            "edgeBanding": { "type": "string", "description": "Edge banding color/finish" },
+            "edgeBandingConfirmed": { "type": "boolean" }
+          }
+        },
+        "technicianId": { "type": "string", "description": "User ID of the responsible technician" },
+        "technicianName": { "type": "string", "description": "Name of the responsible technician" },
+        "notes": {
+          "type": "object",
+          "properties": {
+            "details": { "type": "string", "description": "General technical observations" },
+            "confirmed": { "type": "boolean" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "status"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Technician or Admin user data.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "technician"] }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Main collection for projects."
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile data."
+    }
+  }
+}

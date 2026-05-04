@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isAdmin() { return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'; }
+    function isTechnician() { return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'technician'; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidProject(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.status in ['Pendente', 'Em Conferência', 'Concluído', 'Problema']
+        && (data.get('address', null) == null || (data.address is string && data.address.size() <= 255))
+        && (data.get('notes', null) == null || (
+             (data.notes.get('details', null) == null || (data.notes.details is string && data.notes.details.size() <= 2000)) &&
+             (data.notes.get('confirmed', null) == null || (data.notes.confirmed is bool))
+           ))
+        && (data.get('technicianId', null) == null || (data.technicianId is string && data.technicianId.size() <= 128))
+        && (data.get('technicianName', null) == null || (data.technicianName is string && data.technicianName.size() <= 100))
+        && (data.get('hardware', null) == null || (
+             (data.hardware.get('brand', null) == null || (data.hardware.brand is string && data.hardware.brand.size() <= 100)) &&
+             (data.hardware.get('model', null) == null || (data.hardware.model is string && data.hardware.model.size() <= 100)) &&
+             (data.hardware.get('confirmed', null) == null || (data.hardware.confirmed is bool))
+           ))
+        && (data.get('contract', null) == null || (
+             (data.contract.get('status', null) == null || data.contract.status in ['Pendente', 'Assinado', 'Revisar']) &&
+             (data.contract.get('details', null) == null || (data.contract.details is string && data.contract.details.size() <= 1000)) &&
+             (data.contract.get('confirmed', null) == null || (data.contract.confirmed is bool))
+           ))
+        && (data.get('mdf', null) == null || (
+             (data.mdf.get('color', null) == null || (data.mdf.color is string && data.mdf.color.size() <= 100)) &&
+             (data.mdf.get('colorConfirmed', null) == null || (data.mdf.colorConfirmed is bool)) &&
+             (data.mdf.get('edgeBanding', null) == null || (data.mdf.edgeBanding is string && data.mdf.edgeBanding.size() <= 100)) &&
+             (data.mdf.get('edgeBandingConfirmed', null) == null || (data.mdf.edgeBandingConfirmed is bool))
+           ))
+        && (data.get('measurements', null) == null || (
+             (data.measurements.get('status', null) == null || data.measurements.status in ['Pendente', 'Confirmado']) && 
+             (data.measurements.get('details', null) == null || (data.measurements.details is string && data.measurements.details.size() <= 1000))
+           ))
+        && data.get('createdAt', null) != null
+        && data.get('updatedAt', null) != null;
+    }
+
+    function isValidUser(data) {
+      return data.email is string && data.email.size() <= 100
+        && data.role in ['admin', 'technician']
+        && (data.displayName == null || (data.displayName is string && data.displayName.size() <= 100));
+    }
+
+    // --- Collections ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming());
+      allow update: if isSignedIn() && isOwner(userId) && isValidUser(incoming())
+                       && incoming().role == existing().role; // Cannot change own role
+      allow delete: if false;
+    }
+
+    match /projects/{projectId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidProject(incoming()) && isValidId(projectId)
+                       && incoming().technicianId == request.auth.uid;
+      allow update: if isSignedIn() && isValidProject(incoming()) && (
+        // Admin can update anything
+        isAdmin() ||
+        // Owner/Technician assigned can update
+        (isOwner(existing().technicianId) && (
+          // Action: Start/Follow-up
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'measurements', 'hardware', 'mdf', 'contract', 'notes', 'updatedAt'])
+        ))
+      );
+      allow delete: if isAdmin();
+    }
+  }
+}
